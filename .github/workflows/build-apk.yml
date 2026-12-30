@@ -26,11 +26,70 @@ jobs:
         with:
           gradle-version: "8.11.1"
 
-      - name: Run unit tests and build debug APK
-        run: gradle :app:testDebugUnitTest :app:assembleDebug
+      - name: Prepare release signing keystore
+        id: signing
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [[ -n "${ANDROID_KEYSTORE_BASE64}" && -n "${ANDROID_KEYSTORE_PASSWORD}" && -n "${ANDROID_KEY_ALIAS}" && -n "${ANDROID_KEY_PASSWORD}" ]]; then
+            KS_PATH="${RUNNER_TEMP}/busrec-release.p12"
+            printf '%s' "${ANDROID_KEYSTORE_BASE64}" | base64 -d > "${KS_PATH}"
+            keytool -list -storetype PKCS12 -keystore "${KS_PATH}" -storepass "${ANDROID_KEYSTORE_PASSWORD}" -alias "${ANDROID_KEY_ALIAS}" >/dev/null
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+            echo "ANDROID_KEYSTORE_PATH=${KS_PATH}" >> "$GITHUB_ENV"
+            echo "ANDROID_VERSION_CODE=$((100 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
+            if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+              VER="${GITHUB_REF#refs/tags/v}"
+            else
+              VER="1.0.${GITHUB_RUN_NUMBER}"
+            fi
+            echo "ANDROID_VERSION_NAME=${VER}" >> "$GITHUB_ENV"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Run unit tests and build APK
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [[ "${{ steps.signing.outputs.enabled }}" == "true" ]]; then
+            gradle :app:testDebugUnitTest :app:assembleRelease
+            keytool -printcert -jarfile app/build/outputs/apk/release/app-release.apk | head -n 12
+            cp app/build/outputs/apk/release/app-release.apk busrec.apk
+          else
+            gradle :app:testDebugUnitTest :app:assembleDebug
+            cp app/build/outputs/apk/debug/app-debug.apk busrec.apk
+          fi
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: busrec-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: busrec-apk
+          path: busrec.apk
+
+      - name: Publish GitHub Release
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) && steps.signing.outputs.enabled == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            TAG="${GITHUB_REF#refs/tags/}"
+            gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "BusRec $TAG" --notes "Signed release APK built from $GITHUB_SHA (version ${ANDROID_VERSION_NAME}, code ${ANDROID_VERSION_CODE})." --latest
+            gh release edit "$TAG" --prerelease=false --latest
+            cp busrec.apk "busrec-${TAG}.apk"
+            gh release upload "$TAG" busrec.apk "busrec-${TAG}.apk" --clobber
+          else
+            TAG="latest"
+            gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "BusRec Latest" --notes "Signed release APK built from main ($GITHUB_SHA, version ${ANDROID_VERSION_NAME}, code ${ANDROID_VERSION_CODE})." --latest
+            gh release edit "$TAG" --title "BusRec Latest" --notes "Signed release APK built from main ($GITHUB_SHA, version ${ANDROID_VERSION_NAME}, code ${ANDROID_VERSION_CODE})." --latest
+            gh release upload "$TAG" busrec.apk --clobber
+          fi
+
+      - name: Clean up temporary keystore
+        if: always()
+        run: rm -f "${RUNNER_TEMP}/busrec-release.p12"

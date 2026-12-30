@@ -1,8 +1,35 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
+
+val signingProps = Properties().apply {
+    val file = rootProject.file("signing.properties")
+    if (file.exists()) {
+        file.inputStream().use { load(it) }
+    }
+}
+
+val keystorePath: String? = System.getenv("ANDROID_KEYSTORE_PATH")
+    ?: signingProps.getProperty("storeFile")
+val keystorePassword: String? = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+    ?: signingProps.getProperty("storePassword")
+val keystoreAlias: String? = System.getenv("ANDROID_KEY_ALIAS")
+    ?: signingProps.getProperty("keyAlias")
+val keystoreKeyPassword: String? = System.getenv("ANDROID_KEY_PASSWORD")
+    ?: signingProps.getProperty("keyPassword")
+
+val hasUnifiedSigning = !keystorePath.isNullOrBlank() &&
+    !keystorePassword.isNullOrBlank() &&
+    !keystoreAlias.isNullOrBlank() &&
+    !keystoreKeyPassword.isNullOrBlank() &&
+    file(keystorePath).exists()
+
+val appVersionCode = System.getenv("ANDROID_VERSION_CODE")?.toIntOrNull() ?: 100
+val appVersionName = System.getenv("ANDROID_VERSION_NAME")?.takeIf { it.isNotBlank() } ?: "1.0.0"
 
 android {
     namespace = "com.busrec.app"
@@ -12,10 +39,21 @@ android {
         applicationId = "com.busrec.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = appVersionCode
+        versionName = appVersionName
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    signingConfigs {
+        if (hasUnifiedSigning) {
+            create("release") {
+                storeFile = file(keystorePath!!)
+                storePassword = keystorePassword
+                keyAlias = keystoreAlias
+                keyPassword = keystoreKeyPassword
+            }
+        }
     }
 
     buildTypes {
@@ -25,6 +63,14 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+            if (hasUnifiedSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
+        }
+        debug {
+            if (hasUnifiedSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
 
