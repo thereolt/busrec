@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Subtle meter bars -->
+    <path
+        android:fillColor="#2FD17A"
+        android:pathData="M30,66h7v14h-7z" />
+    <path
+        android:fillColor="#2FD17A"
+        android:pathData="M30,48h7v14h-7z" />
+    <path
+        android:fillColor="#F5B731"
+        android:pathData="M30,32h7v12h-7z" />
+    <path
+        android:fillColor="#2FD17A"
+        android:pathData="M71,66h7v14h-7z" />
+    <path
+        android:fillColor="#2FD17A"
+        android:pathData="M71,48h7v14h-7z" />
+    <path
+        android:fillColor="#F5B731"
+        android:pathData="M71,36h7v8h-7z" />
+    <!-- Center tactile record ring & dot -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M54,34a20,20 0 1,0 0,40a20,20 0 1,0 0,-40"
+        android:strokeWidth="3.5"
+        android:strokeColor="#EEF0F2" />
+    <path
+        android:fillColor="#EF4444"
+        android:pathData="M54,44a10,10 0 1,0 0,20a10,10 0 1,0 0,-20" />
+</vector>
