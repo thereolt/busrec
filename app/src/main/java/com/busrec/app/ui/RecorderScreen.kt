@@ -58,6 +58,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.busrec.app.audio.AudioInputDevice
+import com.busrec.app.audio.AudioOutputDevice
 import com.busrec.app.audio.MaxDurationOption
 import com.busrec.app.audio.MeterData
 import com.busrec.app.audio.PlaybackState
@@ -71,6 +72,7 @@ import com.busrec.app.audio.formatFileSize
 import com.busrec.app.ui.components.FormatSettingsSheet
 import com.busrec.app.ui.components.GainReducerModule
 import com.busrec.app.ui.components.InputSourceSheet
+import com.busrec.app.ui.components.MonitorOutputSheet
 import com.busrec.app.ui.components.RecordingsLibrarySheet
 import com.busrec.app.ui.components.StereoMeterBridge
 import com.busrec.app.ui.theme.BusRecColors
@@ -84,6 +86,9 @@ fun RecorderScreen(
     onRequestPermission: () -> Unit,
     onSelectDevice: (AudioInputDevice) -> Unit,
     onAutoSwitchUsbChange: (Boolean) -> Unit,
+    onToggleMonitorOutput: (Boolean) -> Unit,
+    onSelectOutputDevice: (AudioOutputDevice) -> Unit,
+    onMonitorVolumeChange: (Float) -> Unit,
     onGainChange: (Float) -> Unit,
     onNudgeGain: (Float) -> Unit,
     onSoftLimiterChange: (Boolean) -> Unit,
@@ -101,6 +106,7 @@ fun RecorderScreen(
     onDelete: (RecordingItem) -> Unit
 ) {
     var showSourceSheet by remember { mutableStateOf(false) }
+    var showMonitorOutputSheet by remember { mutableStateOf(false) }
     var showFormatSheet by remember { mutableStateOf(false) }
     var showLibrarySheet by remember { mutableStateOf(false) }
 
@@ -235,11 +241,25 @@ fun RecorderScreen(
                 }
             }
 
-            // 3. Hero Module: Stereo Volume Monitor + Waveform Bridge
+            // 3. Hero Module: Stereo Volume Monitor + Waveform Bridge + Monitor Out
             StereoMeterBridge(
                 meter = meter,
                 isUsbSource = state.selectedDevice?.isUsb == true,
                 gainDb = state.gainDb,
+                monitorOutputEnabled = state.monitorOutputEnabled,
+                selectedOutputDevice = state.selectedOutputDevice,
+                onToggleMonitorOutput = { enabled ->
+                    // If toggling on when only Phone Speaker is available with Phone Mic, open picker first to prevent accidental feedback
+                    val onlySpeakerWithMic = enabled &&
+                        state.selectedDevice?.isUsb != true &&
+                        state.selectedOutputDevice?.kind == com.busrec.app.audio.AudioOutputKind.SPEAKER
+                    if (onlySpeakerWithMic) {
+                        showMonitorOutputSheet = true
+                    } else {
+                        onToggleMonitorOutput(enabled)
+                    }
+                },
+                onOpenMonitorOutputPicker = { showMonitorOutputSheet = true },
                 onResetClip = onResetClip
             )
 
@@ -274,6 +294,16 @@ fun RecorderScreen(
             onSelectDevice = onSelectDevice,
             onAutoSwitchUsbChange = onAutoSwitchUsbChange,
             onDismiss = { showSourceSheet = false }
+        )
+    }
+
+    if (showMonitorOutputSheet) {
+        MonitorOutputSheet(
+            state = state,
+            onToggleMonitorOutput = onToggleMonitorOutput,
+            onSelectOutputDevice = onSelectOutputDevice,
+            onMonitorVolumeChange = onMonitorVolumeChange,
+            onDismiss = { showMonitorOutputSheet = false }
         )
     }
 

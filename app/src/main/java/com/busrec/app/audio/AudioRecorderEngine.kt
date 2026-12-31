@@ -25,6 +25,7 @@ class AudioRecorderEngine(
 ) {
     private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     private val dsp = AudioDsp()
+    private val monitorPlayer = AudioMonitorPlayer()
 
     private val _state = MutableStateFlow(loadInitialState())
     val state: StateFlow<RecorderState> = _state.asStateFlow()
@@ -32,9 +33,15 @@ class AudioRecorderEngine(
     private val _meter = MutableStateFlow(MeterData())
     val meter: StateFlow<MeterData> = _meter.asStateFlow()
 
-    private val deviceMonitor = AudioDeviceMonitor(context) { devices, usbJustConnected ->
-        handleDevicesChanged(devices, usbJustConnected)
-    }
+    private val deviceMonitor = AudioDeviceMonitor(
+        context = context,
+        onInputsChanged = { devices, usbJustConnected ->
+            handleDevicesChanged(devices, usbJustConnected)
+        },
+        onOutputsChanged = { outputs, newlyConnectedHeadphone ->
+            handleOutputDevicesChanged(outputs, newlyConnectedHeadphone)
+        }
+    )
 
     private val captureRunning = AtomicBoolean(false)
     private var captureThread: Thread? = null
@@ -85,12 +92,14 @@ class AudioRecorderEngine(
         val savedMaxDur = MaxDurationOption.entries.firstOrNull {
             it.name == prefs.getString(KEY_MAX_DUR, MaxDurationOption.TWO_HOURS.name)
         } ?: MaxDurationOption.TWO_HOURS
+        val savedMonitorVol = prefs.getFloat(KEY_MONITOR_VOL, 0.8f).coerceIn(0f, 1f)
 
         return RecorderState(
             gainDb = savedGain,
             softLimiterEnabled = savedLimiter,
             showPreGainMarker = savedPreMarker,
             autoSwitchUsb = savedAutoUsb,
+            monitorVolume = savedMonitorVol,
             format = savedFmt,
             maxDuration = savedMaxDur,
             freeStorageBytes = queryFreeStorageBytes()
@@ -153,6 +162,77 @@ class AudioRecorderEngine(
     fun setMaxDuration(option: MaxDurationOption) {
         _state.update { it.copy(maxDuration = option) }
         prefs.edit().putString(KEY_MAX_DUR, option.name).apply()
+    }
+
+    fun setMonitorOutputEnabled(enabled: Boolean) {
+        if (!enabled) {
+            monitorPlayer.stop()
+            _state.update { it.copy(monitorOutputEnabled = false) }
+            return
+        }
+        val st = _state.value
+        val target = st.selectedOutputDevice
+            ?: pickBestDefaultOutput(st.availableOutputDevices, st.selectedDevice)
+        if (target == null) {
+            _state.update { it.copy(statusNotice = "No audio output device available") }
+            return
+        }
+        _state.update {
+            it.copy(
+                monitorOutputEnabled = true,
+                selectedOutputDevice = target
+            )
+        }
+        if (st.hasMicPermission) {
+            ensureMonitoringStarted()
+            startMonitorOutputFor(target, activeSampleRate, st.monitorVolume)
+        }
+    }
+
+    fun selectOutputDevice(device: AudioOutputDevice, enableMonitoring: Boolean = true) {
+        val st = _state.value
+        val shouldEnable = enableMonitoring || st.monitorOutputEnabled
+        _state.update {
+            it.copy(
+                selectedOutputDevice = device,
+                monitorOutputEnabled = shouldEnable
+            )
+        }
+        if (shouldEnable && st.hasMicPermission) {
+            ensureMonitoringStarted()
+            startMonitorOutputFor(device, activeSampleRate, st.monitorVolume)
+        }
+    }
+
+    fun setMonitorVolume(volume: Float) {
+        val clamped = volume.coerceIn(0f, 1f)
+        monitorPlayer.setVolume(clamped)
+        _state.update { it.copy(monitorVolume = clamped) }
+        prefs.edit().putFloat(KEY_MONITOR_VOL, clamped).apply()
+    }
+
+    private fun startMonitorOutputFor(device: AudioOutputDevice, sampleRate: Int, volume: Float) {
+        val info = deviceMonitor.findOutputDeviceInfo(device.id)
+        val ok = monitorPlayer.restartIfNeeded(sampleRate, info, volume)
+        if (!ok) {
+            _state.update {
+                it.copy(
+                    monitorOutputEnabled = false,
+                    errorMessage = "Could not route monitor audio to ${device.displayName}"
+                )
+            }
+        }
+    }
+
+    private fun pickBestDefaultOutput(
+        outputs: List<AudioOutputDevice>,
+        activeInput: AudioInputDevice?
+    ): AudioOutputDevice? {
+        // Prefer Bluetooth or wired headphones first to avoid feedback loops
+        outputs.firstOrNull { it.isHeadphoneOrBluetooth }?.let { return it }
+        // Avoid routing back to the same USB mixer by default
+        outputs.firstOrNull { it.kind != AudioOutputKind.USB }?.let { return it }
+        return outputs.firstOrNull()
     }
 
     fun clearClipIndicators() {
@@ -395,6 +475,43 @@ class AudioRecorderEngine(
         }
     }
 
+    private fun handleOutputDevicesChanged(
+        outputs: List<AudioOutputDevice>,
+        newlyConnectedHeadphone: AudioOutputDevice?
+    ) {
+        val current = _state.value
+        val prevSelected = current.selectedOutputDevice
+        val prevStillPresent = prevSelected != null && outputs.any { it.id == prevSelected.id }
+
+        // Safety mute: if active monitor output disconnects (e.g. Bluetooth drops), never blast the phone speaker
+        if (current.monitorOutputEnabled && prevSelected != null && !prevStillPresent) {
+            monitorPlayer.stop()
+            val fallback = pickBestDefaultOutput(outputs, current.selectedDevice)
+            _state.update {
+                it.copy(
+                    availableOutputDevices = outputs,
+                    selectedOutputDevice = fallback,
+                    monitorOutputEnabled = false,
+                    statusNotice = "${prevSelected.displayName} disconnected — monitor out muted"
+                )
+            }
+            return
+        }
+
+        val nextSelected: AudioOutputDevice? = when {
+            newlyConnectedHeadphone != null && !current.monitorOutputEnabled -> newlyConnectedHeadphone
+            prevStillPresent -> outputs.first { it.id == prevSelected!!.id }
+            else -> pickBestDefaultOutput(outputs, current.selectedDevice)
+        }
+
+        _state.update {
+            it.copy(
+                availableOutputDevices = outputs,
+                selectedOutputDevice = nextSelected
+            )
+        }
+    }
+
     private fun ensureMonitoringStarted() {
         if (!_state.value.hasMicPermission) return
         if (captureRunning.get()) return
@@ -413,6 +530,7 @@ class AudioRecorderEngine(
 
     private fun stopCaptureLoop() {
         captureRunning.set(false)
+        monitorPlayer.stop()
         val t = captureThread
         captureThread = null
         try {
@@ -428,7 +546,7 @@ class AudioRecorderEngine(
 
     @SuppressLint("MissingPermission")
     private fun createBestAudioRecord(preferred: AudioInputDevice?): OpenedAudioRecord? {
-        val deviceInfo: AudioDeviceInfo? = preferred?.let { deviceMonitor.findAudioDeviceInfo(it.id) }
+        val deviceInfo: AudioDeviceInfo? = preferred?.let { deviceMonitor.findInputDeviceInfo(it.id) }
         val rateCandidates = buildList {
             val supported = preferred?.supportedSampleRates.orEmpty()
             if (supported.contains(48000)) add(48000)
@@ -616,6 +734,19 @@ class AudioRecorderEngine(
                 )
                 _meter.value = meterSnapshot
 
+                // Feed post-gain, post-limiter audio to live Monitor Out if enabled
+                if (st.monitorOutputEnabled) {
+                    if (!monitorPlayer.isActive()) {
+                        val outDev = st.selectedOutputDevice
+                        if (outDev != null) {
+                            startMonitorOutputFor(outDev, opened.sampleRate, st.monitorVolume)
+                        }
+                    }
+                    monitorPlayer.offerSamples(floatBuf, samplesRead, opened.channels)
+                } else if (monitorPlayer.isActive()) {
+                    monitorPlayer.stop()
+                }
+
                 if (shouldWrite && pcmOut != null) {
                     val framesRead = samplesRead / opened.channels
                     recordedFrames += framesRead
@@ -679,6 +810,7 @@ class AudioRecorderEngine(
                 }
             }
         } finally {
+            monitorPlayer.stop()
             try { recorder.stop() } catch (_: Exception) {}
             try { recorder.release() } catch (_: Exception) {}
             captureRunning.set(false)
@@ -736,5 +868,6 @@ class AudioRecorderEngine(
         private const val KEY_AUTO_USB = "auto_usb"
         private const val KEY_FORMAT = "format"
         private const val KEY_MAX_DUR = "max_dur"
+        private const val KEY_MONITOR_VOL = "monitor_vol"
     }
 }

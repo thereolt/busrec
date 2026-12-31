@@ -6,32 +6,47 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.BluetoothAudio
+import androidx.compose.material.icons.rounded.Headphones
+import androidx.compose.material.icons.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Usb
+import androidx.compose.material.icons.rounded.VolumeUp
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.busrec.app.audio.AudioOutputDevice
+import com.busrec.app.audio.AudioOutputKind
 import com.busrec.app.audio.MeterData
 import com.busrec.app.ui.theme.BusRecColors
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.offset
-import androidx.compose.ui.unit.IntOffset
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -45,6 +60,10 @@ fun StereoMeterBridge(
     meter: MeterData,
     isUsbSource: Boolean,
     gainDb: Float,
+    monitorOutputEnabled: Boolean,
+    selectedOutputDevice: AudioOutputDevice?,
+    onToggleMonitorOutput: (Boolean) -> Unit,
+    onOpenMonitorOutputPicker: () -> Unit,
     onResetClip: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -170,8 +189,80 @@ fun StereoMeterBridge(
             waveform = meter.waveform,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(54.dp)
+                .height(50.dp)
         )
+
+        Spacer(modifier = Modifier.height(10.dp))
+        HorizontalDivider(thickness = 1.dp, color = BusRecColors.HairlineSubtle)
+        Spacer(modifier = Modifier.height(4.dp))
+
+        // Monitor out route + switch (no nested box)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            val outIcon = when (selectedOutputDevice?.kind) {
+                AudioOutputKind.BLUETOOTH -> Icons.Rounded.BluetoothAudio
+                AudioOutputKind.WIRED -> Icons.Rounded.Headphones
+                AudioOutputKind.USB -> Icons.Rounded.Usb
+                AudioOutputKind.SPEAKER -> Icons.Rounded.VolumeUp
+                null -> Icons.Rounded.Headphones
+            }
+            val targetLabel = selectedOutputDevice?.displayName ?: "Choose output"
+
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(onClick = onOpenMonitorOutputPicker)
+                    .padding(vertical = 6.dp, horizontal = 2.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = outIcon,
+                    contentDescription = null,
+                    tint = if (monitorOutputEnabled) BusRecColors.TrimCobalt else BusRecColors.SecondaryInk,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Monitor out",
+                        color = if (monitorOutputEnabled) BusRecColors.BrushedInk else BusRecColors.SecondaryInk,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Text(
+                        text = if (monitorOutputEnabled) targetLabel else "$targetLabel · Off",
+                        color = if (monitorOutputEnabled) BusRecColors.TrimCobalt else BusRecColors.MutedGraphite,
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Icon(
+                    imageVector = Icons.Rounded.KeyboardArrowRight,
+                    contentDescription = "Choose monitor speaker or headset",
+                    tint = BusRecColors.MutedGraphite,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+            }
+
+            Switch(
+                checked = monitorOutputEnabled,
+                onCheckedChange = onToggleMonitorOutput,
+                modifier = Modifier.scale(0.80f),
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = BusRecColors.ObsidianChassis,
+                    checkedTrackColor = BusRecColors.TrimCobalt,
+                    uncheckedThumbColor = BusRecColors.MutedGraphite,
+                    uncheckedTrackColor = BusRecColors.DeckRaised,
+                    uncheckedBorderColor = BusRecColors.HairlineBevel
+                )
+            )
+        }
     }
 }
 

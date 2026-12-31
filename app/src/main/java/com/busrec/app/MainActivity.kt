@@ -56,6 +56,9 @@ class MainActivity : ComponentActivity() {
                     onRequestPermission = { requestRequiredPermissions() },
                     onSelectDevice = { app.recorderEngine.selectInputDevice(it) },
                     onAutoSwitchUsbChange = { app.recorderEngine.setAutoSwitchUsb(it) },
+                    onToggleMonitorOutput = { app.recorderEngine.setMonitorOutputEnabled(it) },
+                    onSelectOutputDevice = { app.recorderEngine.selectOutputDevice(it, enableMonitoring = true) },
+                    onMonitorVolumeChange = { app.recorderEngine.setMonitorVolume(it) },
                     onGainChange = { app.recorderEngine.setGainDb(it) },
                     onNudgeGain = { app.recorderEngine.nudgeGainDb(it) },
                     onSoftLimiterChange = { app.recorderEngine.setSoftLimiter(it) },
@@ -66,7 +69,12 @@ class MainActivity : ComponentActivity() {
                     onTogglePause = { app.recorderEngine.togglePause() },
                     onStopRecording = { app.recorderEngine.stopRecording() },
                     onDismissNotice = { app.recorderEngine.dismissNotice() },
-                    onTogglePlay = { app.recordingsRepository.togglePlay(it) },
+                    onTogglePlay = {
+                        if (state.monitorOutputEnabled) {
+                            app.recorderEngine.setMonitorOutputEnabled(false)
+                        }
+                        app.recordingsRepository.togglePlay(it)
+                    },
                     onSeek = { app.recordingsRepository.seekTo(it) },
                     onShare = { startActivity(app.recordingsRepository.buildShareIntent(it)) },
                     onRename = { item, newName -> app.recordingsRepository.rename(item, newName) },

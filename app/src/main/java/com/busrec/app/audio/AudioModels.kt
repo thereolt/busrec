@@ -45,6 +45,13 @@ enum class RecorderMode {
     PAUSED
 }
 
+enum class AudioOutputKind {
+    BLUETOOTH,
+    WIRED,
+    USB,
+    SPEAKER
+}
+
 data class AudioInputDevice(
     val id: Int,
     val displayName: String,
@@ -54,6 +61,17 @@ data class AudioInputDevice(
     val supportedSampleRates: List<Int>,
     val maxChannels: Int
 )
+
+data class AudioOutputDevice(
+    val id: Int,
+    val displayName: String,
+    val rawName: String,
+    val type: Int,
+    val kind: AudioOutputKind
+) {
+    val isHeadphoneOrBluetooth: Boolean
+        get() = kind == AudioOutputKind.BLUETOOTH || kind == AudioOutputKind.WIRED
+}
 
 data class MeterData(
     val rmsLeftDb: Float = -60f,
@@ -121,6 +139,10 @@ data class RecorderState(
     val routedDeviceName: String? = null,
     val availableDevices: List<AudioInputDevice> = emptyList(),
     val autoSwitchUsb: Boolean = true,
+    val monitorOutputEnabled: Boolean = false,
+    val monitorVolume: Float = 0.8f,
+    val selectedOutputDevice: AudioOutputDevice? = null,
+    val availableOutputDevices: List<AudioOutputDevice> = emptyList(),
     val gainDb: Float = 0f,
     val softLimiterEnabled: Boolean = true,
     val showPreGainMarker: Boolean = true,

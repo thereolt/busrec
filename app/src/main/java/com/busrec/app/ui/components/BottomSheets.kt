@@ -19,15 +19,18 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.BluetoothAudio
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Usb
+import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -56,6 +59,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.busrec.app.audio.AudioInputDevice
+import com.busrec.app.audio.AudioOutputDevice
+import com.busrec.app.audio.AudioOutputKind
 import com.busrec.app.audio.MaxDurationOption
 import com.busrec.app.audio.PlaybackState
 import com.busrec.app.audio.RecorderState
@@ -233,6 +238,214 @@ fun InputSourceSheet(
                         checkedThumbColor = BusRecColors.ObsidianChassis,
                         checkedTrackColor = BusRecColors.TrimCobalt
                     )
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun MonitorOutputSheet(
+    state: RecorderState,
+    onToggleMonitorOutput: (Boolean) -> Unit,
+    onSelectOutputDevice: (AudioOutputDevice) -> Unit,
+    onMonitorVolumeChange: (Float) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val isPhoneMicActive = state.selectedDevice?.isUsb != true
+    val selectedSpeakerWithMic = isPhoneMicActive && state.selectedOutputDevice?.kind == AudioOutputKind.SPEAKER
+    val hasBluetoothOutput = state.availableOutputDevices.any { it.kind == AudioOutputKind.BLUETOOTH }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = BusRecColors.ConsoleDeck,
+        contentColor = BusRecColors.BrushedInk
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Monitor output",
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = BusRecColors.BrushedInk
+                    )
+                    Text(
+                        text = "Send live post-gain audio to headphones or a speaker.",
+                        fontSize = 12.sp,
+                        color = BusRecColors.MutedGraphite
+                    )
+                }
+                Switch(
+                    checked = state.monitorOutputEnabled,
+                    onCheckedChange = onToggleMonitorOutput,
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = BusRecColors.ObsidianChassis,
+                        checkedTrackColor = BusRecColors.TrimCobalt
+                    )
+                )
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            // Monitor headphone volume (independent of recorded file level)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Monitor volume",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = BusRecColors.SecondaryInk
+                )
+                Text(
+                    text = "${(state.monitorVolume * 100).toInt()}%",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = BusRecColors.BrushedInk,
+                    style = TextStyle(fontFeatureSettings = "tnum")
+                )
+            }
+            Slider(
+                value = state.monitorVolume,
+                onValueChange = onMonitorVolumeChange,
+                valueRange = 0f..1f,
+                colors = SliderDefaults.colors(
+                    thumbColor = BusRecColors.TrimCobalt,
+                    activeTrackColor = BusRecColors.TrimCobalt,
+                    inactiveTrackColor = BusRecColors.HairlineBevel
+                ),
+                modifier = Modifier.height(30.dp)
+            )
+            Text(
+                text = "Affects monitoring playback only; does not change recorded volume.",
+                fontSize = 11.sp,
+                color = BusRecColors.MutedGraphite
+            )
+
+            if (selectedSpeakerWithMic) {
+                Spacer(modifier = Modifier.height(10.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(BusRecColors.HeadroomAmber.copy(alpha = 0.14f))
+                        .border(1.dp, BusRecColors.HeadroomAmber.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
+                        .padding(horizontal = 12.dp, vertical = 9.dp)
+                ) {
+                    Text(
+                        text = "Phone Speaker with Phone Mic can cause acoustic feedback. Use Bluetooth/wired headphones or plug in your USB mixer.",
+                        fontSize = 12.sp,
+                        color = BusRecColors.HeadroomAmber
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            Text(
+                text = "Output device",
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+                color = BusRecColors.SecondaryInk
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+
+            state.availableOutputDevices.forEach { device ->
+                val isSelected = state.selectedOutputDevice?.id == device.id
+                val icon = when (device.kind) {
+                    AudioOutputKind.BLUETOOTH -> Icons.Rounded.BluetoothAudio
+                    AudioOutputKind.WIRED -> Icons.Rounded.Headphones
+                    AudioOutputKind.USB -> Icons.Rounded.Usb
+                    AudioOutputKind.SPEAKER -> Icons.Rounded.VolumeUp
+                }
+                val subtitle = when (device.kind) {
+                    AudioOutputKind.BLUETOOTH -> "Bluetooth stereo audio"
+                    AudioOutputKind.WIRED -> "Wired headphones / line-out"
+                    AudioOutputKind.USB -> "USB audio output"
+                    AudioOutputKind.SPEAKER -> "Built-in phone speaker"
+                }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 4.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (isSelected) BusRecColors.DeckRaised else BusRecColors.MeterWell)
+                        .border(
+                            1.dp,
+                            if (isSelected) BusRecColors.TrimCobalt else BusRecColors.HairlineSubtle,
+                            RoundedCornerShape(12.dp)
+                        )
+                        .clickable { onSelectOutputDevice(device) }
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (device.kind == AudioOutputKind.BLUETOOTH) {
+                                    BusRecColors.TrimCobalt.copy(alpha = 0.16f)
+                                } else {
+                                    BusRecColors.DeckRaised
+                                }
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = null,
+                            tint = if (device.kind == AudioOutputKind.BLUETOOTH) BusRecColors.TrimCobalt else BusRecColors.SecondaryInk,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = device.displayName,
+                            color = BusRecColors.BrushedInk,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text(
+                            text = subtitle,
+                            color = BusRecColors.MutedGraphite,
+                            fontSize = 11.sp
+                        )
+                    }
+                    if (isSelected) {
+                        Icon(
+                            imageVector = Icons.Rounded.Check,
+                            contentDescription = "Selected",
+                            tint = BusRecColors.TrimCobalt,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+            }
+
+            if (hasBluetoothOutput) {
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(
+                    text = "Bluetooth monitoring has ~150–250 ms wireless delay; your recorded file is unaffected.",
+                    fontSize = 11.sp,
+                    color = BusRecColors.MutedGraphite
                 )
             }
         }
