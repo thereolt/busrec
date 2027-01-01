@@ -4,11 +4,13 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.core.content.ContextCompat
@@ -48,6 +50,14 @@ class MainActivity : ComponentActivity() {
                 val recordings by app.recordingsRepository.recordings.collectAsState()
                 val playback by app.recordingsRepository.playback.collectAsState()
 
+                LaunchedEffect(state.keepScreenOn) {
+                    if (state.keepScreenOn) {
+                        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    } else {
+                        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    }
+                }
+
                 RecorderScreen(
                     state = state,
                     meter = meter,
@@ -64,6 +74,7 @@ class MainActivity : ComponentActivity() {
                     onSoftLimiterChange = { app.recorderEngine.setSoftLimiter(it) },
                     onSelectFormat = { app.recorderEngine.setFormat(it) },
                     onSelectMaxDuration = { app.recorderEngine.setMaxDuration(it) },
+                    onKeepScreenOnChange = { app.recorderEngine.setKeepScreenOn(it) },
                     onResetClip = { app.recorderEngine.clearClipIndicators() },
                     onStartRecording = { app.recorderEngine.requestStartRecording() },
                     onTogglePause = { app.recorderEngine.togglePause() },

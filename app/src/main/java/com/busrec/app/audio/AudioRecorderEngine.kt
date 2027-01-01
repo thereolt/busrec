@@ -93,10 +93,12 @@ class AudioRecorderEngine(
             it.name == prefs.getString(KEY_MAX_DUR, MaxDurationOption.TWO_HOURS.name)
         } ?: MaxDurationOption.TWO_HOURS
         val savedMonitorVol = prefs.getFloat(KEY_MONITOR_VOL, 0.8f).coerceIn(0f, 1f)
+        val savedKeepScreenOn = prefs.getBoolean(KEY_KEEP_SCREEN_ON, false)
 
         return RecorderState(
             gainDb = savedGain,
             softLimiterEnabled = savedLimiter,
+            keepScreenOn = savedKeepScreenOn,
             showPreGainMarker = savedPreMarker,
             autoSwitchUsb = savedAutoUsb,
             monitorVolume = savedMonitorVol,
@@ -141,6 +143,11 @@ class AudioRecorderEngine(
     fun setSoftLimiter(enabled: Boolean) {
         _state.update { it.copy(softLimiterEnabled = enabled) }
         prefs.edit().putBoolean(KEY_LIMITER, enabled).apply()
+    }
+
+    fun setKeepScreenOn(enabled: Boolean) {
+        _state.update { it.copy(keepScreenOn = enabled) }
+        prefs.edit().putBoolean(KEY_KEEP_SCREEN_ON, enabled).apply()
     }
 
     fun setShowPreGainMarker(enabled: Boolean) {
@@ -869,5 +876,6 @@ class AudioRecorderEngine(
         private const val KEY_FORMAT = "format"
         private const val KEY_MAX_DUR = "max_dur"
         private const val KEY_MONITOR_VOL = "monitor_vol"
+        private const val KEY_KEEP_SCREEN_ON = "keep_screen_on"
     }
 }

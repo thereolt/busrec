@@ -94,6 +94,7 @@ fun RecorderScreen(
     onSoftLimiterChange: (Boolean) -> Unit,
     onSelectFormat: (RecordingFormat) -> Unit,
     onSelectMaxDuration: (MaxDurationOption) -> Unit,
+    onKeepScreenOnChange: (Boolean) -> Unit,
     onResetClip: () -> Unit,
     onStartRecording: () -> Unit,
     onTogglePause: () -> Unit,
@@ -313,6 +314,7 @@ fun RecorderScreen(
             isRecording = isRecordingOrPaused,
             onSelectFormat = onSelectFormat,
             onSelectMaxDuration = onSelectMaxDuration,
+            onKeepScreenOnChange = onKeepScreenOnChange,
             onDismiss = { showFormatSheet = false }
         )
     }

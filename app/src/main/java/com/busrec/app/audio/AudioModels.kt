@@ -145,6 +145,7 @@ data class RecorderState(
     val availableOutputDevices: List<AudioOutputDevice> = emptyList(),
     val gainDb: Float = 0f,
     val softLimiterEnabled: Boolean = true,
+    val keepScreenOn: Boolean = false,
     val showPreGainMarker: Boolean = true,
     val format: RecordingFormat = RecordingFormat.WAV_16BIT,
     val maxDuration: MaxDurationOption = MaxDurationOption.TWO_HOURS,

@@ -459,6 +459,7 @@ fun FormatSettingsSheet(
     isRecording: Boolean,
     onSelectFormat: (RecordingFormat) -> Unit,
     onSelectMaxDuration: (MaxDurationOption) -> Unit,
+    onKeepScreenOnChange: (Boolean) -> Unit,
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -475,7 +476,7 @@ fun FormatSettingsSheet(
                 .padding(bottom = 28.dp)
         ) {
             Text(
-                text = "Recording format & limit",
+                text = "Recording settings",
                 fontSize = 18.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = BusRecColors.BrushedInk
@@ -583,6 +584,41 @@ fun FormatSettingsSheet(
             }
 
             Spacer(modifier = Modifier.height(14.dp))
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(BusRecColors.MeterWell)
+                    .clickable { onKeepScreenOnChange(!state.keepScreenOn) }
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Keep screen on",
+                        color = BusRecColors.BrushedInk,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Text(
+                        text = "Stay awake while BusRec is open",
+                        color = BusRecColors.MutedGraphite,
+                        fontSize = 11.sp
+                    )
+                }
+                Switch(
+                    checked = state.keepScreenOn,
+                    onCheckedChange = onKeepScreenOnChange,
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = BusRecColors.ObsidianChassis,
+                        checkedTrackColor = BusRecColors.TrimCobalt
+                    )
+                )
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
 
             val freeStr = formatFileSize(state.freeStorageBytes)
             val bytesPerHour = state.format.approxMbPerHourStereo48k * 1024L * 1024L
